@@ -454,6 +454,7 @@ public:
             : m_label(masm->m_assembler.label())
         {
             masm->invalidateAllTempRegisters();
+            ++masm->m_boundLabelCount;
         }
 
         friend bool operator==(const Label&, const Label&) = default;
@@ -688,6 +689,7 @@ public:
         void link(AbstractMacroAssemblerType* masm) const
         {
             masm->invalidateAllTempRegisters();
+            ++masm->m_boundLabelCount;
 
 #if ENABLE(DFG_REGISTER_ALLOCATION_VALIDATION)
             masm->checkRegisterAllocationAgainstBranchRange(m_label.offset(), masm->debugOffset());
@@ -865,6 +867,10 @@ public:
     {
         return Label(this);
     }
+
+    // Counts the labels bound and the jumps linked to the current location so far. While both this
+    // and the code size are unchanged, the current location is reached only by falling through.
+    unsigned boundLabelCount() const { return m_boundLabelCount; }
     
     void padBeforePatch()
     {
@@ -1217,6 +1223,7 @@ protected:
     friend class AllowMacroScratchRegisterUsageIf;
     template<typename T> friend class DisallowMacroScratchRegisterUsage;
     unsigned m_tempRegistersValidBits;
+    unsigned m_boundLabelCount { 0 };
     bool m_allowScratchRegister { true };
 
     Vector<std::pair<Label, String>> m_comments;

@@ -360,19 +360,70 @@ ALWAYS_INLINE double JIT::getOperandConstantDouble(VirtualRegister src)
 ALWAYS_INLINE void JIT::emitGetVirtualRegister(VirtualRegister src, GPRReg dst)
 {
     ASSERT(m_bytecodeIndex); // This method should only be called during hot/cold path generation, so that m_bytecodeIndex is set.
-    if (src.isConstant()) {
+    if (m_reusableResult && m_operandLoadsEnd != fallThroughPoint())
+        m_reusableResult = std::nullopt;
+
+    if (m_reusableResult && m_reusableResult->virtualRegister == src) {
+        if (m_resultReloads.isEmpty() || m_resultReloads.last().bytecodeIndex != m_bytecodeIndex)
+            m_resultReloads.append({ m_bytecodeIndex, src, m_reusableResult->gpr, m_labels[m_bytecodeIndex.offset()] });
+        move(m_reusableResult->gpr, dst);
+    } else if (src.isConstant()) {
         if (m_profiledCodeBlock->isConstantOwnedByUnlinkedCodeBlock(src))
             moveValue(m_unlinkedCodeBlock->getConstant(src), dst);
         else
             loadCodeBlockConstant(src, dst);
+    } else
+        loadValue(addressFor(src), dst);
+
+    if (!m_reusableResult)
         return;
+    if (dst == m_reusableResult->gpr && src != m_reusableResult->virtualRegister)
+        m_reusableResult = std::nullopt;
+    else
+        m_operandLoadsEnd = fallThroughPoint();
+}
+
+ALWAYS_INLINE void JIT::emitGetVirtualRegisters(std::initializer_list<std::pair<VirtualRegister, GPRReg>> operands)
+{
+    // Copy the register holding the previous bytecode's result first, before another load overwrites it.
+    const std::pair<VirtualRegister, GPRReg>* reusable = nullptr;
+    if (m_reusableResult && m_operandLoadsEnd == fallThroughPoint()) {
+        for (auto& operand : operands) {
+            if (operand.first == m_reusableResult->virtualRegister) {
+                reusable = &operand;
+                break;
+            }
+        }
     }
-    loadValue(addressFor(src), dst);
+    if (reusable)
+        emitGetVirtualRegister(reusable->first, reusable->second);
+    for (auto& operand : operands) {
+        ASSERT(std::ranges::count_if(operands, [&](auto& other) { return other.second == operand.second; }) == 1);
+        if (&operand != reusable)
+            emitGetVirtualRegister(operand.first, operand.second);
+    }
+}
+
+ALWAYS_INLINE bool JIT::canHoldResultAcrossBytecodes(GPRReg gpr)
+{
+    // A reload stub writes the register, so it must be a temporary, not one holding a pinned value.
+    return GPRInfo::toIndex(gpr) != GPRInfo::InvalidIndex
+        && gpr != GPRInfo::numberTagRegister
+        && gpr != GPRInfo::notCellMaskRegister
+        && gpr != GPRInfo::jitDataRegister
+        && gpr != GPRInfo::metadataTableRegister;
 }
 
 ALWAYS_INLINE void JIT::emitPutVirtualRegister(VirtualRegister dst, GPRReg from)
 {
     storeValue(from, addressFor(dst));
+    noteVirtualRegisterIsInRegister(dst, from);
+}
+
+ALWAYS_INLINE void JIT::noteVirtualRegisterIsInRegister(VirtualRegister virtualRegister, GPRReg gpr)
+{
+    if (m_canRecordResultInRegister && canHoldResultAcrossBytecodes(gpr))
+        m_resultInRegister = ResultInRegister { virtualRegister, gpr, fallThroughPoint() };
 }
 
 ALWAYS_INLINE JIT::Jump JIT::emitJumpIfNotInt(GPRReg reg1, GPRReg reg2, GPRReg scratch)

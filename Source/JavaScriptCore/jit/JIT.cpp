@@ -45,6 +45,7 @@
 #include "MaxFrameExtentForSlowPathCall.h"
 #include "ModuleProgramCodeBlock.h"
 #include "PCToCodeOriginMap.h"
+#include "PreciseJumpTargets.h"
 #include "ProbeContext.h"
 #include "ProfilerDatabase.h"
 #include "ProgramCodeBlock.h"
@@ -181,9 +182,23 @@ void JIT::privateCompileMainPass()
 
     BytecodeIndex startBytecodeIndex(0);
 
+    {
+        Vector<JSInstructionStream::Offset, 32> jumpTargets;
+        computePreciseJumpTargets(m_unlinkedCodeBlock, jumpTargets);
+        m_isJumpTarget.ensureSize(instructionCount);
+        for (auto target : jumpTargets) {
+            if (target < instructionCount)
+                m_isJumpTarget.quickSet(target);
+        }
+    }
+
     m_bytecodeCountHavingSlowCase = 0;
     for (m_bytecodeIndex = BytecodeIndex(0); m_bytecodeIndex.offset() < instructionCount; ) {
         unsigned previousSlowCasesSize = m_slowCases.size();
+        std::optional<ResultInRegister> previousResult = std::exchange(m_resultInRegister, std::nullopt);
+        if (previousResult && previousResult->storeEnd != fallThroughPoint())
+            previousResult = std::nullopt;
+
         if (m_bytecodeIndex == startBytecodeIndex && startBytecodeIndex.offset() > 0) {
             // We've proven all bytecode instructions up until here are unreachable.
             // Let's ensure that by crashing if it's ever hit.
@@ -211,13 +226,15 @@ void JIT::privateCompileMainPass()
             sizeMarker = m_vm->jitSizeStatistics->markStart(id, *this);
         }
 
+        unsigned bytecodeOffset = m_bytecodeIndex.offset();
+        if (m_isJumpTarget.quickGet(bytecodeOffset) || currentInstruction->hasCheckpoints())
+            previousResult = std::nullopt;
+
 #if ASSERT_ENABLED
-        if (opcodeID != op_catch) {
-            loadPtr(addressFor(CallFrameSlot::codeBlock), regT0);
-            static_assert(static_cast<ptrdiff_t>(CodeBlock::offsetOfJITData() + sizeof(void*)) == CodeBlock::offsetOfMetadataTable());
-            loadPairPtr(Address(regT0, CodeBlock::offsetOfJITData()), regT2, regT1);
-            m_consistencyCheckCalls.append(nearCall());
-        }
+        // The check clobbers registers, so skip it where the previous result can be reused, or
+        // debug builds would never exercise the reuse. Entries through a reload stub still run it.
+        if (opcodeID != op_catch && !previousResult)
+            emitConsistencyCheckCall();
 #endif
 
         if (m_compilation) [[unlikely]] {
@@ -232,7 +249,6 @@ void JIT::privateCompileMainPass()
         if (Options::eagerlyUpdateTopCallFrame())
             updateTopCallFrame();
 
-        unsigned bytecodeOffset = m_bytecodeIndex.offset();
         if (Options::traceBaselineJITExecution()) [[unlikely]] {
             VM* vm = m_vm;
             probeDebug([=] (Probe::Context& ctx) {
@@ -248,6 +264,13 @@ void JIT::privateCompileMainPass()
                 dataLogLn("JIT [", bytecodeOffset, "] ", opcodeNames[opcodeID], " cfr ", RawPointer(ctx.fp()), " @ ", codeBlock);
             });
         }
+
+        // Labels bound at the bytecode start are fine: everything that jumps to the start goes
+        // through m_labels, which a reload stub replaces.
+        if (previousResult && previousResult->storeEnd.codeSize == m_assembler.buffer().codeSize())
+            m_reusableResult = previousResult;
+        m_operandLoadsEnd = fallThroughPoint();
+        m_canRecordResultInRegister = true;
 
         switch (opcodeID) {
         DEFINE_SLOW_OP(is_callable)
@@ -455,8 +478,24 @@ void JIT::privateCompileMainPass()
         if (sizeMarker) [[unlikely]]
             m_vm->jitSizeStatistics->markEnd(WTF::move(*sizeMarker), *this, m_plan);
 
+        m_canRecordResultInRegister = false;
+        m_reusableResult = std::nullopt;
+
         if (JITInternal::verbose)
             dataLog("At ", bytecodeOffset, ": ", m_slowCases.size(), "\n");
+    }
+    m_resultInRegister = std::nullopt;
+
+    for (auto& reload : m_resultReloads) {
+        m_bytecodeIndex = reload.bytecodeIndex;
+        Label stub = label();
+        m_pcToCodeOriginMapBuilder.appendItem(stub, CodeOrigin(reload.bytecodeIndex));
+#if ASSERT_ENABLED
+        emitConsistencyCheckCall();
+#endif
+        loadValue(addressFor(reload.virtualRegister), reload.gpr);
+        jump().linkTo(reload.bytecodeStart, this);
+        m_labels[reload.bytecodeIndex.offset()] = stub;
     }
 
 #ifndef NDEBUG
@@ -705,6 +744,14 @@ MacroAssemblerCodeRef<JITThunkPtrTag> JIT::consistencyCheckGenerator(VM&)
 
     LinkBuffer patchBuffer(jit, GLOBAL_THUNK_ID, LinkBuffer::Profile::ExtraCTIThunk);
     return FINALIZE_THUNK(patchBuffer, JITThunkPtrTag, "generateConsistencyCheck"_s, "generateConsistencyCheck");
+}
+
+void JIT::emitConsistencyCheckCall()
+{
+    loadPtr(addressFor(CallFrameSlot::codeBlock), regT0);
+    static_assert(static_cast<ptrdiff_t>(CodeBlock::offsetOfJITData() + sizeof(void*)) == CodeBlock::offsetOfMetadataTable());
+    loadPairPtr(Address(regT0, CodeBlock::offsetOfJITData()), regT2, regT1);
+    m_consistencyCheckCalls.append(nearCall());
 }
 
 void JIT::emitConsistencyCheck()
@@ -974,14 +1021,18 @@ RefPtr<BaselineJITCode> JIT::link(LinkBuffer& patchBuffer)
         auto debugInfo = makeUnique<SourceCodeDumpDebugInfo>(m_profiledCodeBlock->inferredName());
         if (RefPtr provider = m_profiledCodeBlock->ownerExecutable()->source().provider()) {
             void* codeStart = patchBuffer.entrypoint<DisassemblyPtrTag>().untaggedPtr();
+            auto reload = m_resultReloads.begin();
             for (unsigned bytecodeOffset = 0; bytecodeOffset < m_labels.size(); ++bytecodeOffset) {
                 if (!m_labels[bytecodeOffset].isSet())
                     continue;
                 BytecodeIndex bytecodeIndex(bytecodeOffset);
                 if (bytecodeIndex.offset() >= m_profiledCodeBlock->instructionsSize())
                     continue;
+                Label mainPathStart = m_labels[bytecodeOffset];
+                if (reload != m_resultReloads.end() && reload->bytecodeIndex == bytecodeIndex)
+                    mainPathStart = (reload++)->bytecodeStart;
                 LineColumn lineColumn = m_profiledCodeBlock->lineColumnForBytecodeIndex(bytecodeIndex);
-                auto location = patchBuffer.locationOf<DisassemblyPtrTag>(m_labels[bytecodeOffset]);
+                auto location = patchBuffer.locationOf<DisassemblyPtrTag>(mainPathStart);
                 uint32_t codeOffset = static_cast<uint32_t>(location.dataLocation<uintptr_t>() - reinterpret_cast<uintptr_t>(codeStart));
                 debugInfo->codeEntries.append({ codeOffset, lineColumn, Ref { *provider } });
             }
