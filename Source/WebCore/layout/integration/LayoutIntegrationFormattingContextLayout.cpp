@@ -138,7 +138,7 @@ static inline void populateRootRendererWithFloatsFromIFC(auto& rootBlockContaine
     }
 }
 
-static inline void populateIFCWithNewlyPlacedFloats(auto& blockRenderer, auto& placedFloats, auto blockLogicalTopLeft)
+static inline void populateIFCWithNewlyPlacedFloats(auto& rootBlockContainer, auto& blockRenderer, auto& placedFloats, auto blockLogicalTopLeft)
 {
     auto* renderBlockFlow = dynamicDowncast<RenderBlockFlow>(blockRenderer);
     if (!renderBlockFlow)
@@ -151,6 +151,9 @@ static inline void populateIFCWithNewlyPlacedFloats(auto& blockRenderer, auto& p
         if (!floatingObject->renderer())
             continue;
         if (!floatingObject->isDescendant())
+            continue;
+        // The root took the floats that overhang the block into its float set, and with that into placedFloats (see RenderBlockFlow::addOverhangingFloats()).
+        if (rootBlockContainer.containsFloat(*floatingObject->renderer()))
             continue;
 
         auto floatRect = floatingObject->frameRect();
@@ -279,7 +282,7 @@ void layoutWithFormattingContextForBlockInInline(const Layout::ElementBox& block
 
         updateIFCLineClampAfterLayout(inlineLayoutState, renderTreeLayoutState);
         // Floats are positioned relative to their containing block's border box, which sits at borderBoxTop within the line (see setTopLeft above) and not at the line's top left.
-        populateIFCWithNewlyPlacedFloats(blockRenderer.get(), placedFloats, blockLineLogicalTopLeft + LayoutSize { blockGeometry.marginStart(), borderBoxTop });
+        populateIFCWithNewlyPlacedFloats(rootBlockContainer.get(), blockRenderer.get(), placedFloats, blockLineLogicalTopLeft + LayoutSize { blockGeometry.marginStart(), borderBoxTop });
         auto marginState = Layout::IntegrationUtils::toMarginState(positionAndMargin.marginInfo);
         // This box's clearance sits above its margin before, so that margin is behind the position the content after
         // the box starts at, even though the box keeps it for that content (CSS 2.2 8.3.1, 9.5.2). A negative margin
