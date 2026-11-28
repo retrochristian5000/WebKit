@@ -208,8 +208,10 @@ unset(_wk_sdk_entry)
 # WEBKIT_SDK_IS_MACOS, and is in the family too; it is neither PLATFORM(MAC)
 # (WEBKIT_PLATFORM_MAC, AppKit) nor PLATFORM(IOS), which wtf/PlatformLegacy.h
 # limits to iPhone and iPad.
-# FIXME: Provide a WEBKIT_PLATFORM_* variable for each of wtf/Platform.h's
-# PLATFORM() names, as WEBKIT_PLATFORM_MAC does for PLATFORM(MAC).
+# These booleans describe the resolved SDK and its target environment, not
+# the WebKit port. GTK on macOS also sets WEBKIT_SDK_IS_MACOS and
+# WEBKIT_PLATFORM_MAC. Guard Cocoa-only code with the normalized PORT after
+# WebKitCommon selects it. Do not use these flags alone to select Cocoa APIs.
 set(WEBKIT_SDK_IS_MACOS OFF)
 set(WEBKIT_PLATFORM_MAC OFF)
 set(WEBKIT_SDK_IS_MACCATALYST OFF)

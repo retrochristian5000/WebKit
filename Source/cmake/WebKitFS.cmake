@@ -101,10 +101,11 @@ if (USE_APPLE_INTERNAL_SDK)
     set(WEBKITADDITIONS_HEADERS_DEPENDENCIES WebKitAdditions_CopyHeaders)
 endif ()
 
-# On Apple platforms, some targets build as framework bundles. Point their
-# HEADERS variables to the inside of the framework bundle.
+# Match WEBKIT_FRAMEWORK in WebKitMacros.cmake: GTK uses ordinary libraries
+# and flat header staging even when targeting an Apple SDK.
 set(USE_FRAMEWORK_BUNDLES OFF)
-if (APPLE)
+set(WEBKIT_FRAMEWORK_VERSION_PATH "")
+if (APPLE AND NOT PORT STREQUAL "GTK")
     set(USE_FRAMEWORK_BUNDLES ON)
     if (WEBKIT_SDK_IS_MACOS)
         # macOS uses a versioned bundle (Versions/A/ + Versions/Current/

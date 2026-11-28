@@ -814,7 +814,7 @@ set(WebKit_FRAMEWORKS
     WebCore
     bmalloc
 )
-if (APPLE)
+if (PORT STREQUAL "Cocoa")
     list(APPEND WebKit_FRAMEWORKS WebKitLegacy)
 endif ()
 if (USE_APPLE_INTERNAL_SDK)
@@ -1015,7 +1015,7 @@ if (SWIFT_REQUIRED)
     if (NOT WIN32 AND NOT PORT STREQUAL "WPE")
         list(APPEND WebKit_SWIFT_INTEROP_SOURCES UIProcess/ViewGestureController.cpp)
     endif ()
-    if (APPLE)
+    if (PORT STREQUAL "Cocoa")
         list(APPEND WebKit_SWIFT_INTEROP_SOURCES
             UIProcess/API/ios/WKWebViewIOS.mm
             UIProcess/API/mac/WKWebViewMac.mm
@@ -1656,7 +1656,7 @@ if (APPLE AND USE_LIBWEBRTC)
     add_dependencies(WebKit webrtc)
 endif ()
 
-if (SWIFT_REQUIRED AND WEBKIT_PLATFORM_MAC)
+if (SWIFT_REQUIRED AND PORT STREQUAL "Cocoa" AND WEBKIT_PLATFORM_MAC)
     WEBKIT_ADD_SWIFT_PREWARM(WebKit SwiftPrewarmMac.swift)
 endif ()
 
@@ -1735,11 +1735,15 @@ endif ()
 
 if (APPLE)
     WEBKIT_ADD_TARGET_CXX_FLAGS(WebKit -fobjc-weak)
+endif ()
+if (PORT STREQUAL "Cocoa")
     set_property(TARGET WebKit
         PROPERTY LINK_LIBRARY_OVERRIDE_WebKitLegacy REEXPORT_FRAMEWORK)
 endif ()
 
-if (NOT APPLE)
+# GTK installs shared libraries and Unix-style process executables on macOS
+# too. The Cocoa framework installation path is handled separately.
+if (NOT APPLE OR PORT STREQUAL "GTK")
     if (NOT ANDROID)
         WEBKIT_POPULATE_LIBRARY_VERSION(WEBKIT)
         set_target_properties(WebKit PROPERTIES VERSION ${WEBKIT_VERSION} SOVERSION ${WEBKIT_VERSION_MAJOR})
