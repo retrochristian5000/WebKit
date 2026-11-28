@@ -127,6 +127,11 @@ function(WEBKIT_ORDER_SWIFT_COMPILE_AFTER _target _predecessor)
 endfunction()
 
 function(_webkit_add_swift_compile_order_rule _order_source _predecessor)
+    # The predecessor may be declared in a later directory, so validate it
+    # here, after all targets have been configured.
+    if (NOT TARGET "${_predecessor}")
+        message(FATAL_ERROR "Swift compile ordering for ${_order_source} requires target '${_predecessor}', but it was not created. Guard optional predecessors at the call site.")
+    endif ()
     file(WRITE "${_order_source}.in" "// Auto-generated; orders this module's compile after ${_predecessor}'s.\n")
     add_custom_command(
         OUTPUT "${_order_source}"
