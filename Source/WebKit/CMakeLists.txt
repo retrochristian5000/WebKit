@@ -1698,7 +1698,9 @@ if (WebKit_USE_PLATFORM_SUBTARGET)
     endif ()
 endif ()
 
-if (WEBKIT_SDK_IS_MACOS OR WEBKIT_SDK_IS_IOS_FAMILY)
+# Only Cocoa defines the XPC/ExtensionKit services. GTK on macOS uses the
+# ordinary auxiliary executables below, despite sharing the Apple SDK.
+if (PORT STREQUAL "Cocoa" AND (WEBKIT_SDK_IS_MACOS OR WEBKIT_SDK_IS_IOS_FAMILY))
     # Must run before the WEBKIT_EXECUTABLE() calls below, which read the code
     # signing properties it sets on each service.
     WEBKIT_DEFINE_AUXILIARY_PROCESSES()
