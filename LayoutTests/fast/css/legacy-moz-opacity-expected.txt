@@ -1,0 +1,13 @@
+PASS Legacy stylesheet declaration
+PASS Later standard declaration wins
+PASS Later legacy declaration wins
+PASS Important legacy declaration wins
+PASS Invalid legacy value is ignored
+PASS Opacity is not inherited
+PASS Legacy inline declaration
+PASS CSSOM canonical property
+PASS CSSOM legacy property
+PASS CSSOM computed opacity
+PASS CSSOM removal resets opacity
+PASS Legacy property supports valid value
+PASS Legacy property rejects invalid value

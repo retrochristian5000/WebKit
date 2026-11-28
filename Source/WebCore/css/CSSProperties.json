@@ -7673,7 +7673,8 @@
             "initial": "1",
             "codegen-properties": {
                 "aliases": [
-                    "-webkit-opacity"
+                    "-webkit-opacity",
+                    "-moz-opacity"
                 ],
                 "animation-wrapper-acceleration": "always",
                 "computed-style-initial-constexpr": true,
@@ -7683,7 +7684,7 @@
                 "parser-grammar": "<opacity-value>"
             },
             "status": {
-                "comment": "Honor -webkit-opacity as a synonym for opacity. This was the only syntax that worked in Safari 1.1, and may be in use on some websites and widgets."
+                "comment": "Honor -webkit-opacity as a synonym for opacity. This was the only syntax that worked in Safari 1.1, and may be in use on some websites and widgets. Also accept the historical Gecko spelling -moz-opacity as a fork compatibility alias using standard opacity semantics."
             },
             "specification": {
                 "category": "css-color",
