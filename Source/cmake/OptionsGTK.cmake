@@ -59,6 +59,13 @@ WEBKIT_OPTION_DEFINE(USE_SKIA_OPENTYPE_SVG "Whether to use the Skia built-in sup
 WEBKIT_OPTION_DEFINE(USE_SYSTEM_SYSPROF_CAPTURE "Whether to use a system-provided libsysprof-capture" PUBLIC ON)
 WEBKIT_OPTION_DEFINE(USE_VULKAN "Whether to build support to use Vulkan." PUBLIC ${ENABLE_EXPERIMENTAL_FEATURES})
 
+# Native macOS does not provide the DRM/KMS and GBM device interfaces.
+# Preserve explicit overrides for compatible implementations.
+if (APPLE)
+    WEBKIT_OPTION_DEFAULT_PORT_VALUE(USE_LIBDRM PUBLIC OFF)
+    WEBKIT_OPTION_DEFAULT_PORT_VALUE(USE_GBM PUBLIC OFF)
+endif ()
+
 WEBKIT_OPTION_DEPEND(ENABLE_DOCUMENTATION ENABLE_INTROSPECTION)
 WEBKIT_OPTION_DEPEND(USE_GBM USE_LIBDRM)
 
@@ -315,7 +322,12 @@ endif ()
 if (USE_LIBDRM)
     find_package(LibDRM)
     if (NOT LibDRM_FOUND)
-        message(FATAL_ERROR "libdrm is required for USE_LIBDRM")
+        if (APPLE)
+            message(FATAL_ERROR "GTK libdrm support on macOS requires a compatible libdrm. "
+                "Configure with -DUSE_LIBDRM=OFF to use the non-DRM build.")
+        else ()
+            message(FATAL_ERROR "libdrm is required for USE_LIBDRM")
+        endif ()
     endif ()
 
     set(CMAKE_REQUIRED_LIBRARIES LibDRM::LibDRM)
