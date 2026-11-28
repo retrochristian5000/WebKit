@@ -206,8 +206,7 @@ void JIT::compileCallDirectEval(const OpCallDirectEval& bytecode)
 
     resetSP();
 
-    emitGetVirtualRegister(bytecode.m_thisValue, thisValueGPR);
-    emitGetVirtualRegister(bytecode.m_scope, scopeGPR);
+    emitGetVirtualRegisters({ { bytecode.m_thisValue, thisValueGPR }, { bytecode.m_scope, scopeGPR } });
     loadPtr(addressFor(CallFrameSlot::codeBlock), codeBlockGPR);
     move(TrustedImm32(m_bytecodeIndex.asBits()), bytecodeIndexGPR);
     callOperation(selectCallDirectEvalOperation(bytecode.m_lexicallyScopedFeatures), calleeFrameGPR, scopeGPR, thisValueGPR, codeBlockGPR, bytecodeIndexGPR);
@@ -534,8 +533,7 @@ void JIT::emit_op_iterator_next(const JSInstruction* instruction)
         using BaselineJITRegisters::IteratorNext::TryFast::metadataGPR;
 
         loadGlobalObject(globalObjectGPR);
-        emitGetVirtualRegister(bytecode.m_iterator, iteratorGPR);
-        emitGetVirtualRegister(bytecode.m_iterable, iterableGPR);
+        emitGetVirtualRegisters({ { bytecode.m_iterator, iteratorGPR }, { bytecode.m_iterable, iterableGPR } });
         materializePointerIntoMetadata(bytecode, 0, metadataGPR);
         callOperation(operationIteratorNextTryFast, globalObjectGPR, iteratorGPR, iterableGPR, metadataGPR);
     }
@@ -779,8 +777,7 @@ void JIT::emit_op_async_iterator_next(const JSInstruction* instruction)
     constexpr GPRReg iteratorGPR = preferredArgumentGPR<SlowOperation, 1>();
     constexpr GPRReg driverGPR = preferredArgumentGPR<SlowOperation, 2>();
     constexpr GPRReg resumeValueGPR = preferredArgumentGPR<SlowOperation, 3>();
-    emitGetVirtualRegister(bytecode.m_iterator, iteratorGPR);
-    emitGetVirtualRegister(bytecode.m_driver, driverGPR);
+    emitGetVirtualRegisters({ { bytecode.m_iterator, iteratorGPR }, { bytecode.m_driver, driverGPR } });
     if (bytecode.m_hasValue)
         emitGetVirtualRegister(resumeValueOperandFor(bytecode), resumeValueGPR);
     else
@@ -841,8 +838,7 @@ void JIT::emit_op_instanceof(const JSInstruction* instruction)
     {
         shuffleRegisters<GPRReg, 1>({ GetById::resultGPR }, { Instanceof::Custom::hasInstanceGPR });
         loadGlobalObject(Instanceof::Custom::globalObjectGPR);
-        emitGetVirtualRegister(bytecode.m_value, Instanceof::Custom::valueGPR);
-        emitGetVirtualRegister(bytecode.m_constructor, Instanceof::Custom::constructorGPR);
+        emitGetVirtualRegisters({ { bytecode.m_value, Instanceof::Custom::valueGPR }, { bytecode.m_constructor, Instanceof::Custom::constructorGPR } });
 
         addSlowCase(branchPtr(NotEqual,
             Instanceof::Custom::hasInstanceGPR,

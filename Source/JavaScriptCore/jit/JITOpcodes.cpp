@@ -54,18 +54,8 @@ void JIT::emit_op_mov(const JSInstruction* currentInstruction)
     VirtualRegister dst = bytecode.m_dst;
     VirtualRegister src = bytecode.m_src;
 
-    if (src.isConstant()) {
-        if (m_profiledCodeBlock->isConstantOwnedByUnlinkedCodeBlock(src)) {
-            storeValue(m_unlinkedCodeBlock->getConstant(src), addressFor(dst));
-        } else {
-            loadCodeBlockConstant(src, regT0);
-            storeValue(regT0, addressFor(dst));
-        }
-        return;
-    }
-
-    loadValue(addressFor(src), regT0);
-    storeValue(regT0, addressFor(dst));
+    emitGetVirtualRegister(src, regT0);
+    emitPutVirtualRegister(dst, regT0);
 }
 
 void JIT::emit_op_jmp(const JSInstruction* currentInstruction)
@@ -322,8 +312,7 @@ void JIT::emit_op_set_function_name(const JSInstruction* currentInstruction)
     constexpr GPRReg functionGPR = preferredArgumentGPR<SlowOperation, 1>();
     constexpr GPRReg nameGPR = preferredArgumentGPR<SlowOperation, 2>();
 
-    emitGetVirtualRegister(bytecode.m_function, functionGPR);
-    emitGetVirtualRegister(bytecode.m_name, nameGPR);
+    emitGetVirtualRegisters({ { bytecode.m_function, functionGPR }, { bytecode.m_name, nameGPR } });
     loadGlobalObject(globalObjectGPR);
     callOperation(operationSetFunctionName, globalObjectGPR, functionGPR, nameGPR);
 }
@@ -497,8 +486,7 @@ void JIT::emit_op_jneq_ptr(const JSInstruction* currentInstruction)
 void JIT::emit_op_eq(const JSInstruction* currentInstruction)
 {
     auto bytecode = currentInstruction->as<OpEq>();
-    emitGetVirtualRegister(bytecode.m_lhs, regT0);
-    emitGetVirtualRegister(bytecode.m_rhs, regT1);
+    emitGetVirtualRegisters({ { bytecode.m_lhs, regT0 }, { bytecode.m_rhs, regT1 } });
     emitJumpSlowCaseIfNotInt(regT0, regT1, regT2);
     compare32(Equal, regT1, regT0, regT0);
     boxBoolean(regT0, regT0);
@@ -509,8 +497,7 @@ void JIT::emit_op_jeq(const JSInstruction* currentInstruction)
 {
     auto bytecode = currentInstruction->as<OpJeq>();
     unsigned target = jumpTarget(currentInstruction, bytecode.m_targetLabel);
-    emitGetVirtualRegister(bytecode.m_lhs, regT0);
-    emitGetVirtualRegister(bytecode.m_rhs, regT1);
+    emitGetVirtualRegisters({ { bytecode.m_lhs, regT0 }, { bytecode.m_rhs, regT1 } });
     emitJumpSlowCaseIfNotInt(regT0, regT1, regT2);
     addJump(branch32(Equal, regT0, regT1), target);
 }
@@ -575,8 +562,7 @@ MacroAssemblerCodeRef<JITThunkPtrTag> JIT::valueIsTruthyGenerator(VM& vm)
 void JIT::emit_op_neq(const JSInstruction* currentInstruction)
 {
     auto bytecode = currentInstruction->as<OpNeq>();
-    emitGetVirtualRegister(bytecode.m_lhs, regT0);
-    emitGetVirtualRegister(bytecode.m_rhs, regT1);
+    emitGetVirtualRegisters({ { bytecode.m_lhs, regT0 }, { bytecode.m_rhs, regT1 } });
     emitJumpSlowCaseIfNotInt(regT0, regT1, regT2);
     compare32(NotEqual, regT1, regT0, regT0);
     boxBoolean(regT0, regT0);
@@ -588,8 +574,7 @@ void JIT::emit_op_jneq(const JSInstruction* currentInstruction)
 {
     auto bytecode = currentInstruction->as<OpJneq>();
     unsigned target = jumpTarget(currentInstruction, bytecode.m_targetLabel);
-    emitGetVirtualRegister(bytecode.m_lhs, regT0);
-    emitGetVirtualRegister(bytecode.m_rhs, regT1);
+    emitGetVirtualRegisters({ { bytecode.m_lhs, regT0 }, { bytecode.m_rhs, regT1 } });
     emitJumpSlowCaseIfNotInt(regT0, regT1, regT2);
     addJump(branch32(NotEqual, regT0, regT1), target);
 }
@@ -682,8 +667,7 @@ void JIT::compileOpStrictEq(const JSInstruction* currentInstruction)
         return;
     }
 
-    emitGetVirtualRegister(src1, regT0);
-    emitGetVirtualRegister(src2, regT1);
+    emitGetVirtualRegisters({ { src1, regT0 }, { src2, regT1 } });
 
     auto tryGetAtomStringConstant = [&](VirtualRegister src) -> JSString* {
         if (!src.isConstant())
@@ -816,8 +800,7 @@ void JIT::compileOpStrictEqJump(const JSInstruction* currentInstruction)
         return;
     }
 
-    emitGetVirtualRegister(src1, regT0);
-    emitGetVirtualRegister(src2, regT1);
+    emitGetVirtualRegisters({ { src1, regT0 }, { src2, regT1 } });
 
     auto tryGetAtomStringConstant = [&](VirtualRegister src) -> JSString* {
         if (!src.isConstant())
@@ -965,6 +948,8 @@ void JIT::emit_op_to_number(const JSInstruction* currentInstruction)
     isInt32.link(this);
     if (srcVReg != dstVReg)
         emitPutVirtualRegister(dstVReg, regT0);
+    else
+        noteVirtualRegisterIsInRegister(dstVReg, regT0);
 }
 
 void JIT::emit_op_to_numeric(const JSInstruction* currentInstruction)
@@ -996,6 +981,8 @@ void JIT::emit_op_to_numeric(const JSInstruction* currentInstruction)
     isInt32.link(this);
     if (srcVReg != dstVReg)
         emitPutVirtualRegister(dstVReg, regT0);
+    else
+        noteVirtualRegisterIsInRegister(dstVReg, regT0);
 }
 
 void JIT::emit_op_to_string(const JSInstruction* currentInstruction)
@@ -1011,6 +998,8 @@ void JIT::emit_op_to_string(const JSInstruction* currentInstruction)
 
     if (srcVReg != dstVReg)
         emitPutVirtualRegister(dstVReg, regT0);
+    else
+        noteVirtualRegisterIsInRegister(dstVReg, regT0);
 }
 
 void JIT::emit_op_to_object(const JSInstruction* currentInstruction)
@@ -1027,6 +1016,8 @@ void JIT::emit_op_to_object(const JSInstruction* currentInstruction)
     emitValueProfilingSite(bytecode, regT0);
     if (srcVReg != dstVReg)
         emitPutVirtualRegister(dstVReg, regT0);
+    else
+        noteVirtualRegisterIsInRegister(dstVReg, regT0);
 }
 
 void JIT::emit_op_catch(const JSInstruction* currentInstruction)
@@ -1481,6 +1472,7 @@ void JIT::emit_op_to_this(const JSInstruction* currentInstruction)
     addSlowCase(branchIfType(regT0, JSTypeRange { JSType(FirstScopeType), JSType(LastScopeType) }));
     emitValueProfilingSite(bytecode, regT0);
     done.link(this);
+    noteVirtualRegisterIsInRegister(srcDst, regT0);
 }
 
 void JIT::emit_op_create_this(const JSInstruction* currentInstruction)
@@ -1528,6 +1520,7 @@ void JIT::emit_op_check_tdz(const JSInstruction* currentInstruction)
     auto bytecode = currentInstruction->as<OpCheckTdz>();
     emitGetVirtualRegister(bytecode.m_targetVirtualRegister, regT0);
     addSlowCase(branchIfEmpty(regT0));
+    noteVirtualRegisterIsInRegister(bytecode.m_targetVirtualRegister, regT0);
 }
 
 // Slow cases
@@ -1856,8 +1849,7 @@ void JIT::emit_op_create_lexical_environment(const JSInstruction* currentInstruc
     JSValue value = m_unlinkedCodeBlock->getConstant(initialValue);
 
     loadGlobalObject(argumentGPR0);
-    emitGetVirtualRegister(scope, argumentGPR1);
-    emitGetVirtualRegister(symbolTable, argumentGPR2);
+    emitGetVirtualRegisters({ { scope, argumentGPR1 }, { symbolTable, argumentGPR2 } });
     callOperationNoExceptionCheck(value == jsUndefined() ? operationCreateLexicalEnvironmentUndefined : operationCreateLexicalEnvironmentTDZ, dst, argumentGPR0, argumentGPR1, argumentGPR2);
 }
 
@@ -1983,8 +1975,7 @@ void JIT::emit_op_log_shadow_chicken_tail(const JSInstruction* currentInstructio
         GPRReg scratch2Reg = regT2;
         ensureShadowChickenPacket(vm(), shadowPacketReg, scratch1Reg, scratch2Reg);
     }
-    emitGetVirtualRegister(bytecode.m_thisValue, regT2);
-    emitGetVirtualRegister(bytecode.m_scope, regT4);
+    emitGetVirtualRegisters({ { bytecode.m_thisValue, regT2 }, { bytecode.m_scope, regT4 } });
     loadPtr(addressFor(CallFrameSlot::codeBlock), regT1);
     logShadowChickenTailPacket(shadowPacketReg, regT2, regT4, regT1, CallSiteIndex(m_bytecodeIndex));
 }
