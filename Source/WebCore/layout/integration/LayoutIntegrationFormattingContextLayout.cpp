@@ -29,6 +29,7 @@
 #include "BlockLayoutState.h"
 #include "FloatingObjects.h"
 #include "InlineLayoutState.h"
+#include "LayoutContainingBlockChainIterator.h"
 #include "LayoutIntegrationBoxGeometryUpdater.h"
 #include "LayoutIntegrationUtils.h"
 #include "RenderBlock.h"
@@ -122,11 +123,10 @@ static inline void populateRootRendererWithFloatsFromIFC(auto& rootBlockContaine
 {
     auto blockFormattingContextRootWritingMode = placedFloats.blockFormattingContextRoot().style().writingMode();
     for (auto& floatItem : placedFloats.list()) {
-        CheckedPtr layoutBox = floatItem.layoutBox();
-        if (!layoutBox) {
-            // Floats inherited by IFC do not have associated layout boxes.
+        CheckedRef layoutBox = floatItem.layoutBox();
+        // A float with another containing block was placed by another block (it is inherited, or inside a block in the inline content).
+        if (&Layout::containingBlock(layoutBox) != &rootBlockContainer.layoutBox())
             continue;
-        }
         auto& floatingObject = rootBlockContainer.insertFloatingBox(protect(downcast<RenderBox>(*layoutBox->rendererForIntegration())));
         if (floatingObject.isPlaced()) {
             // We have already inserted this float when laying out a previous middle-block.
@@ -138,7 +138,7 @@ static inline void populateRootRendererWithFloatsFromIFC(auto& rootBlockContaine
     }
 }
 
-static inline void populateIFCWithNewlyPlacedFloats(auto& blockRenderer, auto& placedFloats, auto blockLogicalTopLeft)
+static inline void populateIFCWithNewlyPlacedFloats(auto& rootBlockContainer, auto& blockRenderer, auto& placedFloats, auto blockLogicalTopLeft)
 {
     auto* renderBlockFlow = dynamicDowncast<RenderBlockFlow>(blockRenderer);
     if (!renderBlockFlow)
@@ -151,6 +151,9 @@ static inline void populateIFCWithNewlyPlacedFloats(auto& blockRenderer, auto& p
         if (!floatingObject->renderer())
             continue;
         if (!floatingObject->isDescendant())
+            continue;
+        // The root took the floats that overhang the block into its float set, and with that into placedFloats (see RenderBlockFlow::addOverhangingFloats()).
+        if (rootBlockContainer.containsFloat(*floatingObject->renderer()))
             continue;
 
         auto floatRect = floatingObject->frameRect();
@@ -169,11 +172,8 @@ static inline void populateIFCWithNewlyPlacedFloats(auto& blockRenderer, auto& p
         boxGeometry.setVerticalMargin({ marginOffset.height(), floatRect.height() - marginOffset.height() - borderBoxSize.height() });
 
         CheckedPtr floatRenderer = floatingObject->renderer();
-        auto shapeOutsideInfo = floatRenderer->shapeOutsideInfo();
-        RefPtr shape = shapeOutsideInfo ? &shapeOutsideInfo->computedShape() : nullptr;
-
         auto usedPosition = floatRenderer->usedStyle().floating() == UsedFloat::Left ? Layout::PlacedFloats::Item::Position::Start : Layout::PlacedFloats::Item::Position::End;
-        placedFloats.add({ usedPosition, boxGeometry, borderBoxTopLeft, WTF::move(shape) });
+        placedFloats.add({ floatRenderer->layoutBox(), usedPosition, boxGeometry, borderBoxTopLeft, { } });
     }
 }
 
@@ -282,7 +282,7 @@ void layoutWithFormattingContextForBlockInInline(const Layout::ElementBox& block
 
         updateIFCLineClampAfterLayout(inlineLayoutState, renderTreeLayoutState);
         // Floats are positioned relative to their containing block's border box, which sits at borderBoxTop within the line (see setTopLeft above) and not at the line's top left.
-        populateIFCWithNewlyPlacedFloats(blockRenderer.get(), placedFloats, blockLineLogicalTopLeft + LayoutSize { blockGeometry.marginStart(), borderBoxTop });
+        populateIFCWithNewlyPlacedFloats(rootBlockContainer.get(), blockRenderer.get(), placedFloats, blockLineLogicalTopLeft + LayoutSize { blockGeometry.marginStart(), borderBoxTop });
         auto marginState = Layout::IntegrationUtils::toMarginState(positionAndMargin.marginInfo);
         // This box's clearance sits above its margin before, so that margin is behind the position the content after
         // the box starts at, even though the box keeps it for that content (CSS 2.2 8.3.1, 9.5.2). A negative margin
