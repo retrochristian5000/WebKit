@@ -81,6 +81,7 @@ WEBKIT_OPTION_DEFINE(USE_SYSTEM_UNIFDEF "Whether to use a system-provided unifde
 # Linux-oriented diagnostics backends until portable alternatives are ready.
 # Explicit CMake cache values still override these defaults.
 if (APPLE)
+    WEBKIT_OPTION_DEFAULT_PORT_VALUE(USE_LIBBACKTRACE PUBLIC OFF)
     WEBKIT_OPTION_DEFAULT_PORT_VALUE(USE_LIBHYPHEN PUBLIC OFF)
     WEBKIT_OPTION_DEFAULT_PORT_VALUE(ENABLE_JOURNALD_LOG PUBLIC OFF)
     WEBKIT_OPTION_DEFAULT_PORT_VALUE(USE_SYSPROF_CAPTURE PRIVATE OFF)
