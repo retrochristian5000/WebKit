@@ -136,7 +136,15 @@ endfunction()
 set(WEBKIT_SDK_VARIANT "" CACHE STRING "SDK variant to build for, as Xcode's SDK_VARIANT names it (iosmac for Mac Catalyst)")
 
 if (CMAKE_OSX_SYSROOT)
-    WEBKIT_RESOLVE_SDK(${CMAKE_OSX_SYSROOT})
+    WEBKIT_RESOLVE_SDK("${CMAKE_OSX_SYSROOT}")
+elseif (PORT STREQUAL "GTK")
+    # WebKitGTK is a desktop port. Select the SDK before project(), where
+    # CMake would otherwise initialize CMAKE_OSX_SYSROOT from SDKROOT.
+    if (DEFINED ENV{SDKROOT} AND NOT "$ENV{SDKROOT}" STREQUAL "")
+        WEBKIT_RESOLVE_SDK("$ENV{SDKROOT}")
+    else ()
+        WEBKIT_RESOLVE_SDK(macosx)
+    endif ()
 elseif (PORT STREQUAL "Mac" OR PORT STREQUAL "Cocoa" OR PORT STREQUAL "JSCOnly" OR NOT PORT)
     WEBKIT_RESOLVE_SDK(macosx.internal macosx)
 elseif (PORT STREQUAL "IOS" AND CMAKE_IOS_SIMULATOR)
@@ -146,6 +154,12 @@ elseif (PORT STREQUAL "IOS")
 else ()
     message(FATAL_ERROR "Building for an Apple platform without an SDK "
         "directory (CMAKE_OSX_SYSROOT) or supported PORT variable.")
+endif ()
+
+# The GTK port targets native macOS, not the iOS family or Mac Catalyst.
+if (PORT STREQUAL "GTK" AND (NOT WEBKIT_SDK_NAME STREQUAL "macosx" OR WEBKIT_SDK_VARIANT))
+    message(FATAL_ERROR "The GTK port on Apple platforms requires the native macOS SDK "
+        "(CMAKE_OSX_SYSROOT=macosx) without an SDK variant.")
 endif ()
 
 # One entry per SDK the Cocoa port builds for, matching SUPPORTED_PLATFORMS in the
