@@ -889,7 +889,7 @@ public:
 
     WebNavigationState& navigationState() LIFETIME_BOUND { return m_navigationState; }
 
-    NODELETE WebsiteDataStore& websiteDataStore() LIFETIME_BOUND;
+    NODELETE WebsiteDataStore& websiteDataStore() LIFETIME_BOUND_EXCEPT_FOR_SWIFT;
 
     std::optional<SharedPreferencesForWebProcess> sharedPreferencesForWebProcess(IPC::Connection&) const;
 

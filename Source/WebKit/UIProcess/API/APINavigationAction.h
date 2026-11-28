@@ -44,8 +44,8 @@ public:
         return adoptRef(*new NavigationAction(std::forward<Args>(args)...));
     }
 
-    FrameInfo* sourceFrame() const LIFETIME_BOUND { return m_sourceFrame.get(); }
-    FrameInfo* targetFrame() const LIFETIME_BOUND { return m_targetFrame.get(); }
+    FrameInfo* sourceFrame() const LIFETIME_BOUND_EXCEPT_FOR_SWIFT { return m_sourceFrame.get(); }
+    FrameInfo* targetFrame() const LIFETIME_BOUND_EXCEPT_FOR_SWIFT { return m_targetFrame.get(); }
     const WTF::String& targetFrameName() const LIFETIME_BOUND { return m_targetFrameName; }
 
     const WebCore::ResourceRequest& request() const LIFETIME_BOUND { return m_request; }
