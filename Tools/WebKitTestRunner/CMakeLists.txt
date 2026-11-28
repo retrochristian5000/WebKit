@@ -97,7 +97,7 @@ set(TestRunnerInjectedBundle_PRIVATE_INCLUDE_DIRECTORIES
 
 # macOS: MODULE + BUNDLE TRUE (PlatformMac) emits a CFBundle matching Xcode's MH_BUNDLE output.
 # Other ports: SHARED dylib/so.
-if (APPLE)
+if (PORT STREQUAL "Cocoa")
     set(TestRunnerInjectedBundle_LIBRARY_TYPE MODULE)
 else ()
     set(TestRunnerInjectedBundle_LIBRARY_TYPE SHARED)

@@ -4,7 +4,7 @@ set(TESTWEBKITAPI_DIR "${TOOLS_DIR}/TestWebKitAPI")
 # JavaScriptCore and Misc tests into one executable. The other ports produce
 # multiple executables. run-api-tests expects this discrepancy; see
 # API_TEST_BINARY_NAMES in webkitpy/port/glib.py and webkitpy/port/win.py.
-if (APPLE AND ENABLE_WEBKIT)
+if (PORT STREQUAL "Cocoa" AND ENABLE_WEBKIT)
     set(TESTWEBKITAPI_MERGED_BINARY ON)
 else ()
     set(TESTWEBKITAPI_MERGED_BINARY OFF)
@@ -444,7 +444,7 @@ if (ENABLE_WEBKIT_LEGACY)
         WebCore
         bmalloc
     )
-    if (NOT APPLE)
+    if (NOT PORT STREQUAL "Cocoa")
         list(APPEND TestWebKitLegacy_FRAMEWORKS WebKitLegacy)
     endif ()
 
@@ -559,7 +559,7 @@ if (ENABLE_WEBKIT)
     set(TestWebKit_FRAMEWORKS
         WebKit
     )
-    if (APPLE)
+    if (PORT STREQUAL "Cocoa")
         list(APPEND TestWebKit_FRAMEWORKS WebKitLegacy)
     endif ()
 
@@ -614,16 +614,16 @@ if (ENABLE_WEBKIT)
         Tests/WebKit/WKPage/WillLoad_Bundle.cpp
         Tests/WebKit/WKPage/WillSendSubmitEvent_Bundle.cpp
     )
-    if (APPLE)
+    if (PORT STREQUAL "Cocoa")
         list(APPEND TestWebKitAPIInjectedBundle_SOURCES
             Tests/WebKit/WKPage/DOMWindowExtensionBasic_Bundle.cpp
 
             Helpers/cocoa/UtilitiesCocoa.mm
         )
     endif ()
-    # macOS: MODULE + BUNDLE TRUE (PlatformMac) emits a CFBundle matching Xcode's MH_BUNDLE.
-    # Other ports: SHARED dylib/so.
-    if (APPLE)
+    # Cocoa: MODULE + BUNDLE TRUE emits a CFBundle matching Xcode's MH_BUNDLE.
+    # Other ports: SHARED dylib/so, including GTK on macOS.
+    if (PORT STREQUAL "Cocoa")
         set(TestWebKitAPIInjectedBundle_LIBRARY_TYPE MODULE)
     else ()
         set(TestWebKitAPIInjectedBundle_LIBRARY_TYPE SHARED)
@@ -686,7 +686,7 @@ if (ENABLE_WEBKIT)
             WebKit::gtest
         )
 
-        if (APPLE)
+        if (PORT STREQUAL "Cocoa")
             list(APPEND TestIPC_SOURCES
                 ${WEBKIT_DIR}/Shared/WebFoundTextRange.cpp
 
@@ -772,7 +772,7 @@ if (ENABLE_WEBKIT)
 endif ()
 
 # TestWGSL definitions
-if (APPLE AND ENABLE_WEBGPU)
+if (PORT STREQUAL "Cocoa" AND ENABLE_WEBGPU)
     set(TestWGSL_SOURCES
         Runner/TestsController.cpp
 
@@ -871,6 +871,6 @@ if (ENABLE_WEBKIT)
 endif ()
 
 # TestWGSL target
-if (APPLE AND ENABLE_WEBGPU)
+if (PORT STREQUAL "Cocoa" AND ENABLE_WEBGPU)
     WEBKIT_TEST(TestWGSL)
 endif ()

@@ -4,7 +4,7 @@ set_property(DIRECTORY . PROPERTY FOLDER "WebKit")
 # directly instead of WebKit, which enables WebKit to keep c++ implementation
 # details out of the exported symbol table. In Xcode, this is built as
 # `libWebKitPlatform.a`.
-if (APPLE)
+if (PORT STREQUAL "Cocoa")
     set(WebKit_USE_PLATFORM_SUBTARGET ON)
 endif ()
 

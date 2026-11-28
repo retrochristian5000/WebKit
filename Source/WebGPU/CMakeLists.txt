@@ -8,7 +8,7 @@ set(WebGPU_CPP_API_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/WebGPUCpp.h
 )
 
-if (APPLE AND ENABLE_WEBGPU)
+if (PORT STREQUAL "Cocoa" AND ENABLE_WEBGPU)
     # Installed as a private header of WebGPU.framework.
     add_subdirectory(WebGPU)
 else ()
