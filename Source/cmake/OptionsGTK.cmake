@@ -96,7 +96,13 @@ endif ()
 # without approval from a GTK reviewer. There must be strong reason to support
 # changing the value of the option.
 WEBKIT_OPTION_DEFAULT_PORT_VALUE(ENABLE_DRAG_SUPPORT PUBLIC ON)
-WEBKIT_OPTION_DEFAULT_PORT_VALUE(ENABLE_GAMEPAD PUBLIC ON)
+# The GTK gamepad provider uses libmanette, whose input backend is Linux-oriented.
+# Keep it opt-in on macOS until a native GameController backend is available.
+if (APPLE)
+    WEBKIT_OPTION_DEFAULT_PORT_VALUE(ENABLE_GAMEPAD PUBLIC OFF)
+else ()
+    WEBKIT_OPTION_DEFAULT_PORT_VALUE(ENABLE_GAMEPAD PUBLIC ON)
+endif ()
 WEBKIT_OPTION_DEFAULT_PORT_VALUE(ENABLE_MINIBROWSER PUBLIC ON)
 WEBKIT_OPTION_DEFAULT_PORT_VALUE(ENABLE_PDFJS PUBLIC ON)
 WEBKIT_OPTION_DEFAULT_PORT_VALUE(ENABLE_SPELLCHECK PUBLIC ON)
@@ -264,7 +270,12 @@ endif ()
 if (ENABLE_GAMEPAD)
     find_package(Manette 0.2.4)
     if (NOT Manette_FOUND)
-        message(FATAL_ERROR "libmanette is required for ENABLE_GAMEPAD")
+        if (APPLE)
+            message(FATAL_ERROR "GTK gamepad support on macOS requires a compatible libmanette (>= 0.2.4). "
+                "Configure with -DENABLE_GAMEPAD=OFF until a native backend is available.")
+        else ()
+            message(FATAL_ERROR "libmanette is required for ENABLE_GAMEPAD")
+        endif ()
     endif ()
     SET_AND_EXPOSE_TO_BUILD(USE_MANETTE TRUE)
     if (Manette_VERSION VERSION_GREATER_EQUAL "1.0.0")
