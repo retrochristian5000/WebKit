@@ -37,7 +37,7 @@
     "rollup": "^4.46.3",
     "source-map": "0.7.6",
     "stream-browserify": "^3.0.0",
-    "terser": "5.43.1",
+    "terser": "5.51.4",
     "text-encoder": "^0.0.4",
     "typescript": "5.9.2",
     "url": "^0.11.4",
